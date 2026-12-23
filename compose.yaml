@@ -1,0 +1,14 @@
+services:
+  bot:
+    build: .
+    env_file: .env
+    environment:
+      # .env dagi qiymatdan ustun: baza doim saqlanadigan joyda tursin
+      DB_PATH: /data/bot_data.db
+      BACKUP_DIR: /data/backups
+    volumes:
+      - bot-data:/data
+    restart: unless-stopped
+
+volumes:
+  bot-data:

@@ -22,7 +22,16 @@ os.environ['BACKUP_DIR'] = os.path.join(TMP, 'backups')
 os.environ['ALLOWED_CHANNELS'] = '@sedoy_parfyum, -1009999'
 
 sys.path.insert(0, ROOT)
-import main as m  # noqa: E402
+from importlib import import_module  # noqa: E402
+from types import SimpleNamespace  # noqa: E402
+
+# Testlar barcha nomlarga m.<nom> orqali murojaat qiladi
+m = SimpleNamespace()
+for _mod in ('config', 'flood', 'admins', 'database', 'utils', 'detect', 'state', 'channels',
+             'handlers.menu', 'handlers.panel', 'handlers.broadcast', 'handlers.private',
+             'handlers.commands', 'handlers.group', 'app'):
+    vars(m).update({k: v for k, v in vars(import_module('clearbot.' + _mod)).items()
+                    if not k.startswith('__')})
 
 fails = []
 
@@ -47,6 +56,7 @@ check('is_bot_admin(qo\'shimcha admin)', m.is_bot_admin(666), True)
 check('is_bot_admin(begona)', m.is_bot_admin(42), False)
 check('is_bot_admin(None)', m.is_bot_admin(None), False)
 check('DROP_PENDING_UPDATES default=False', m.config.DROP_PENDING_UPDATES, False)
+check('BASE_DIR = loyiha papkasi (baza joyi o\'zgarmasin)', os.path.normcase(m.config.BASE_DIR), os.path.normcase(ROOT))
 check('LOG_MESSAGE_TEXT default=False', m.config.LOG_MESSAGE_TEXT, False)
 check('BLOCK_MENTIONS default=False', m.config.BLOCK_MENTIONS, False)
 
@@ -176,7 +186,6 @@ check('Internal Server Error -> transient',
 
 # --------------------------------------------------------------- 3b. sender_chat
 section('Kanal/anonim admin nomidan yuborilgan xabarlar')
-from types import SimpleNamespace  # noqa: E402
 from telegram.error import TelegramError, BadRequest  # noqa: E402
 
 check('ALLOWED_CHANNELS username o\'qildi',
@@ -459,6 +468,9 @@ class _ModBot:
     async def get_chat_member_count(self, chat_id):
         return 10
 
+    async def send_message(self, chat_id, text, **kw):
+        return SimpleNamespace(chat_id=chat_id, message_id=3)
+
     async def get_chat_administrators(self, chat_id):
         return [SimpleNamespace(user=SimpleNamespace(id=i)) for i in self.admin_ids]
 
@@ -541,21 +553,139 @@ async def moderation_e2e_tests():
         pass
     check('yashirin havola o\'chirildi', hidden.deleted, True)
 
+    # 7. Havolasiz spam — o'chiriladi, lekin jazo YO'Q
+    async def _send(text, uid):
+        msg = _FakeMsg(text, chat, SimpleNamespace(id=uid, username=None, first_name='T', is_bot=False))
+        stopped = False
+        try:
+            await m.group_message_handler(SimpleNamespace(effective_message=msg), ctx(bot))
+        except ApplicationHandlerStop:
+            stopped = True
+        return msg.deleted, stopped
+
+    before = (list(bot.banned), list(bot.muted))
+    spam_text = 'Kuniga 500$ ishlang, lichkaga yozing'
+    check('havolasiz spam o\'chirildi', await _send(spam_text, 6161), (True, True))
+    check('havolasiz spam uchun ogohlantirish/ban/mute YO\'Q',
+          (await m.db.get_warnings(chat.id, 6161), bot.banned, bot.muted), (0, *before))
+    check('oddiy e\'lon o\'tadi', await _send('Telefon sotiladi, 200$, lichkaga yozing', 6262), (False, False))
+    check('yashirilgan havola o\'chirildi', await _send('t . me/spam ga kiring', 6363), (True, True))
+    check('admin matni o\'chirilmaydi', await _send(spam_text, 777), (False, False))
+    m.config.TEXT_SPAM_FILTER = False
+    check('TEXT_SPAM_FILTER=false filtrni o\'chiradi', await _send(spam_text, 6464), (False, False))
+    m.config.TEXT_SPAM_FILTER = True
+
     await m.db.reset_warnings(spammer.id)
     # aiosqlite ulanishi yopilmasa, uning foniy oqimi jarayonni tirik ushlab turadi
     await m.db.close()
 
 
+async def language_tests():
+    section('Guruh tili')
+    import sqlite3
+    # Eski bazada (lang ustunisiz) migratsiya ma'lumotni saqlab qolishi kerak
+    old_path = os.path.join(TMP, 'old.db')
+    old = sqlite3.connect(old_path)
+    old.execute('CREATE TABLE groups (chat_id INTEGER PRIMARY KEY, title TEXT NOT NULL, '
+                'is_active INTEGER DEFAULT 1, member_count INTEGER DEFAULT 0, '
+                'created_at TIMESTAMP, updated_at TIMESTAMP)')
+    old.execute("INSERT INTO groups (chat_id, title) VALUES (-1, 'Eski')")
+    old.commit()
+    old.close()
+    old_db = m.Database(old_path)
+    try:
+        await old_db.init()
+        await old_db.init()
+        check('eski baza: guruh saqlandi, til tanlanmagan',
+              (await old_db.get_active_groups(), await old_db.get_group_lang(-1)), ([(-1, 'Eski')], None))
+    finally:
+        await old_db.close()
+
+    chat = SimpleNamespace(id=-100888, title='Til guruhi', type='supergroup')
+    bot = _ModBot(admin_ids=[31])
+    bot.id = 900
+
+    def upd(msg):
+        msg.reply_to_message = None
+        return SimpleNamespace(effective_message=msg, message=msg)
+
+    def user(uid, code=None):
+        return SimpleNamespace(id=uid, username=None, first_name='T', is_bot=False, language_code=code)
+
+    async def lang_cmd(uid, *args):
+        msg = _FakeMsg('/lang', chat, user(uid))
+        c = _ctx(bot)
+        c.args = list(args)
+        await m.lang_handler(upd(msg), c)
+        return msg.replies[-1]
+
+    check('boshlang\'ich til uz', await m.group_lang(chat.id), 'uz')
+    check('oddiy a\'zo tilni o\'zgartira olmaydi',
+          ('adminlar' in await lang_cmd(32, 'ru'), await m.group_lang(chat.id)), (True, 'uz'))
+    check('admin tilni o\'zgartiradi', 'Русский' in await lang_cmd(31, 'RU'), True)
+    check('noto\'g\'ri til -> yo\'riqnoma', 'Изменить' in await lang_cmd(31, 'xx'), True)
+    m._group_lang.clear()
+    check('til bazada saqlangan', await m.group_lang(chat.id), 'ru')
+    await m.db.update_group(chat.id, 'Yangi nom', 5)
+    m._group_lang.clear()
+    check('guruh yangilanganda til yo\'qolmaydi', await m.group_lang(chat.id), 'ru')
+
+    msg = _FakeMsg('http://spam.com', chat, user(33))
+    try:
+        await m.group_message_handler(upd(msg), _ctx(bot))
+    except ApplicationHandlerStop:
+        pass
+    check('ogohlantirish ruscha chiqadi', 'ПРЕДУПРЕЖДЕНИЕ 1/3' in msg.replies[-1], True)
+
+    # Bot yangi guruhga qo'shilganda qo'shgan odamning tili olinadi
+    new_chat = SimpleNamespace(id=-100889, title='New', type='supergroup')
+    m.admin_manager._bot_id = 900
+    joined = _FakeMsg('', new_chat, user(34, 'en-US'))
+    joined.new_chat_members = [SimpleNamespace(id=900, is_bot=True)]
+    await m.new_member_handler(upd(joined), _ctx(bot))
+    check('yangi guruh tili = qo\'shgan odamning tili', await m.group_lang(new_chat.id), 'en')
+    check('sozlash xabari inglizcha', 'not an admin' in joined.replies[0], True)
+
+    for code, word in (('ru', 'Здравствуйте'), ('en', 'Hello'), (None, 'Assalomu')):
+        text, markup = m._welcome(user(35, code))
+        check(f'shaxsiy chat tili {code}', (word in text, len(markup.inline_keyboard)), (True, 2))
+    await m.db.close()
+
+
 async def main_async():
-    await sender_chat_tests()
-    await bot_id_tests()
-    await flood_tests()
-    await db_tests()
-    await cache_tests()
-    await moderation_e2e_tests()
+    try:
+        await sender_chat_tests()
+        await bot_id_tests()
+        await flood_tests()
+        await db_tests()
+        await cache_tests()
+        await moderation_e2e_tests()
+        await language_tests()
+    finally:
+        # Test xato bilan to'xtasa ham ochiq baza jarayonni osib qo'ymasin
+        await m.db.close()
 
 
 asyncio.run(main_async())
+
+# --------------------------------------------------------------- 6c. Tarjimalar
+section('Tarjimalar to\'liqligi')
+import string  # noqa: E402
+from clearbot import texts  # noqa: E402
+
+
+def _fields(template):
+    return {name for _, name, _, _ in string.Formatter().parse(template) if name}
+
+
+for key, variants in texts.TEXTS.items():
+    same_langs = set(variants) == set(texts.LANGUAGES)
+    same_fields = len({frozenset(_fields(v)) for v in variants.values()}) == 1
+    markdown_ok = all(v.count('**') % 2 == 0 and v.count('`') % 2 == 0 for v in variants.values())
+    if not (same_langs and same_fields and markdown_ok):
+        check(f'tarjima {key}', (same_langs, same_fields, markdown_ok), (True, True, True))
+check('pick_language', [texts.pick_language(c, 'uz') for c in ('ru-RU', 'EN', 'uz', 'de', None)],
+      ['ru', 'en', 'uz', 'en', 'uz'])
 
 # --------------------------------------------------------------- 7. Application
 section('Application quriladi')
