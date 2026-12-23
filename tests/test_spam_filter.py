@@ -44,6 +44,28 @@ SPAM = [
     'Easy money from home, write me',
     'Kripto treyding signallari, 90% foyda, menga yozing',
     'Продам интимные видео, пиши в лс',
+    'Онлайн работа, от 200$ в день, пишите в лс',
+    '1xbet promokod oling, birinchi depozitga 200% bonus',
+    'Tezkor kredit, garovsiz, 10 daqiqada kartangizga, lichkaga yozing',
+    'Zakladka, sifatli tovar, yetkazib berish bor, shaxsiyga yozing',
+    'Удалённая работа, 100$ в день, без опыта, пишите в личку',
+    'Onlayn ish, kuniga 50$, lichkaga yozing',
+    'Mostbet промокод, бонус на первый депозит 100%',
+    'Займ без отказа за 5 минут, пишите в лс',
+    'Foizsiz qarz beramiz, kafilsiz, menga yozing',
+    'Мефедрон, гашиш, доставка, пиши в лс',
+    'Masofadan ish! Har kuni 40$ dan, tajriba kerak emas, menga yozing',
+    '1win промокод на бонус 500% к депозиту',
+    'Pin-up kazino, birinchi depozitga bonus, promokod bor',
+    'Кредит без справок и залога, деньги на карту за час, пишите в личку',
+    "Kredit tarixi yomon bo'lsa ham pul beramiz, garovsiz, lichkaga yozing",
+    'Тезкор кредит, гаровсиз, шахсийга ёзинг',
+    'Ищем кладменов, высокая оплата, пиши в лс',
+    'Марихуана, шишки, пишите в личку',
+    'Online job, $150 per day, no experience, message me',
+    'Онлайн иш, кунига 100$, личкага ёзинг',
+    'Fast loan without collateral, money today, DM me',
+    'Vavada фриспины бесплатно, промокод внутри',
 ]
 CLEAN = [
     "Assalomu alaykum, bugun dars bormi?",
@@ -92,6 +114,28 @@ CLEAN = [
     'Сигнал пропал, напишите в личку кто знает',
     'Bonus tushdimi hammaga?',
     "",
+    'Garovsiz kredit qaysi bankda bor, kim biladi? Lichkaga yozing',
+    'Закладки в браузере пропали, кто знает? Пишите в лс',
+    '1xbet reklamasi jonga tegdi',
+    'Kredit oldim, foizi 24% ekan',
+    'Dasturchi kerak, masofaviy ish, maosh 1000$, shaxsiyga yozing',
+    'Ищем дизайнера, удалённая работа, 800$ в месяц, пишите в лс',
+    'Uzum promokod bormi kimda? Menga yozing',
+    'Bankda depozit ochdim, bonus berishdi',
+    "Kredit bo'yicha savolim bor, lichkaga yozing",
+    'Narkotik sotgan odam ushlandi',
+    "Ipoteka kreditini qayerdan olsa bo'ladi? Menga yozing",
+    'Кто брал кредит в этом банке? Напишите в лс',
+    'Masofadan ishlaydigan dizayner kerak, oylik 600$, lichkaga yozing',
+    'Онлайн работа устраивает, но скучаю по офису',
+    'Kitobga zakladka kerak, kimda bor? Lichkaga yozing',
+    'Промокод на такси есть у кого? Пишите в лс',
+    "Do'stimdan qarz oldim, ertaga qaytaraman",
+    'My online job starts at 9, message me later',
+    "Mostbet futbol klubiga homiy bo'libdi",
+    "Ish vaqti kuniga 6 soat, onlayn dars, 200 ming so'm, menga yozing",
+    'Доставка качественного товара по Ташкенту, пишите в лс',
+    "Bank menga kredit bermadi, garov so'rayapti",
 ]
 HIDDEN = ["t . me/spam ga kiring", "spam[.]com", "spam (dot) com", "spam . com ga kiring", "сайт.рф", "t.me / spam", "spam [nuqta] uz"]
 NOT_HIDDEN = [
@@ -113,7 +157,8 @@ def main() -> int:
         fails += [f'{name}: {t!r} {check_text(t)}' for t in bad]
 
     # Ataylab yozilgan uzun matn botni qotirib qo'ymasligi kerak
-    for text in ('a' * 4096, '1 ' * 2048, 'пиши ' * 800, '[ ' * 2048, 'a-' * 2048):
+    for text in ('a' * 4096, '1 ' * 2048, 'пиши ' * 800, '[ ' * 2048, 'a-' * 2048,
+                 'закладка ' * 450, 'zakladk' * 580, 'без ' * 1024):
         start = time.perf_counter()
         check_text(text), has_hidden_link(text)
         if time.perf_counter() - start > 0.2:

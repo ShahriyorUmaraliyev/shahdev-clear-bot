@@ -3,6 +3,7 @@
 Tashqi xizmat yoki AI ishlatmaydi. Matn bir nechta BELGI bo'yicha baholanadi:
 bitta belgi (masalan, faqat narx yoki faqat "lichkaga yozing") hech qachon
 yetarli emas. Xabar spam bo'lishi uchun chaqiriq VA va'da birga kelishi shart.
+Yagona istisno: qimor sayti + promokod/depozit, bu chaqiriqsiz ham reklama.
 
 Yangi so'z qo'shganda tests/test_spam_filter.py ga ham misol qo'shing.
 """
@@ -91,7 +92,7 @@ _EARN = _rx(
     r"earn(?:ing|ings)?\b", r"make\s(?:money|[$€]\s?\d)", r"(?:easy|fast|quick)\s(?:money|cash)", r"turn\s[$€]\s?\d[\d,.]*\s(?:in)?to\b", r"(?:passive|extra|daily|weekly)\s(?:income|profit)", r"(?:\d{1,3}\s?%|big|high|guaranteed|crypto)\sprofits?\b",
 )
 _GAMBLE = _rx(
-    r"[ck]a[sz]ino\w*", r"stavka\w*", r"1x\s?bet", r"mostbet", r"melbet", r"aviator\b", r"bukmeker\w*",
+    r"[ck]a[sz]ino\w*", r"stavka\w*", r"1x\s?bet", r"mostbet", r"melbet", r"1\s?win\b", r"pin-?up\b", r"vavada", r"linebet", r"aviator\b", r"bukmeker\w*",
     r"казино\w*", r"ставк[аиу]\s(?:на\s)?спорт\w*", r"букмекер\w*", r"слот(?:ы|ов)\b", r"(?:online\s)?(?:slots|betting)\b",
 )
 _CRYPTO = _rx(
@@ -110,7 +111,34 @@ _MONEY = _rx(
 # "+ deb yozing": o'zi ball bermaydi, faqat pul va'dasi bilan birga hisobga olinadi
 _PLUS = _rx(r"\+\s?(?:deb|деб)", r"(?:пиш|став)\w*\s?\+")
 _ADULT = _rx(r"intim\w*", r"интим\w*", r"(?:18\s?\+)", r"onlyfans", r"(?:hot|nude)\s(?:girls|photos|pics|video)\w*", r"эскорт\w*", r"eskort\w*")
+# "Onlayn ish": o'zi ball bermaydi, chunki oddiy vakansiyalarda ham bor.
+# Kunlik pul va'dasi va chaqiriq bilan birga kelsa, spam hisoblanadi
+_ONLINE_JOB = _rx(
+    r"(?:onlayn|online|masofaviy)\sish(?!\w)", r"masofadan\sish(?!\w)", r"(?:онлайн|масофавий)\sиш(?!\w)", r"масофадан\sиш(?!\w)",
+    r"(?:онлайн|удал[её]нн\w+)[\s-]работ\w*", r"(?:online|remote)\s(?:job|work)\b",
+)
+# Qimor sayti bilan birga kelsa, chaqiriqsiz ham reklama hisoblanadi
+_PROMO = _rx(
+    r"promo\s?kod\w*", r"промо\s?код\w*", r"promo\s?code", r"(?:birinchi|биринчи)\s(?:depozit|депозит)\w*",
+    r"(?:перв\w+|на|к|за)\sдепозит\w*", r"first\sdeposit", r"фриспин\w*", r"free\s?spins?\b",
+)
+_LOAN = _rx(r"kredit\w*", r"qarz\w*", r"кредит\w*", r"қарз\w*", r"займ\w*", r"loans?\b")
+_LOAN_BAIT = _rx(
+    r"(?:garov|kafil|foiz)siz\w*", r"(?:гаров|кафил|фоиз)сиз\w*", r"tezkor\s(?:kredit|qarz)", r"тезкор\s(?:кредит|қарз)",
+    r"(?:karta|карта)(?:ngiz|нгиз)\w*", r"на\sкарту\b", r"без\s(?:отказ|справок|залог|поручител)\w*",
+    r"without\scollateral", r"no\scredit\scheck", r"instant\s(?:loan|cash)",
+)
+# "Zakladka" brauzer yoki kitobniki ham bo'ladi, shuning uchun yonida savdo so'zi shart
+_DRUG = _rx(
+    r"(?:mefedron|gashish|marixuana|amfetamin|kokain|kladmen)\w*", r"(?:мефедрон|гашиш|марихуан|амфетамин|кокаин|кладмен|закладчик)\w*",
+    r"(?:zakladk|закладк)\w*(?=[^\n]{0,60}\b(?:tovar|товар|yetkaz|етказ|доставк|gramm|грамм))",
+)
 
+# Yordam so'rayotgan odam ("kim biladi?") spamchi emas
+_ASKING = _rx(
+    r"kim\s(?:biladi|bilsa)", r"kimda\s(?:\w+\s)?bor", r"qaysi\sbank\w*", r"ким\s(?:билади|билса)", r"кимда\s(?:\w+\s)?бор",
+    r"кто\s(?:знает|брал)", r"(?:does|has)\sanyone",
+)
 # Spam haqida OGOHLANTIRAYOTGAN odamni jazolamaslik uchun
 _WARNING = _rx(
     r"aldan\w*", r"aldov\w*", r"firibgar\w*", r"ehtiyot\s?bo'l\w*", r"ishonma\w*",
@@ -121,8 +149,10 @@ _WARNING = _rx(
 _SIGNALS = (
     ('chaqiriq', _CALL, 2), ('daromad', _EARN, 2), ('qimor', _GAMBLE, 2), ('kattalar', _ADULT, 2),
     ('kripto', _CRYPTO, 1), ('xo\'rak', _BAIT, 1), ('pul', _MONEY, 1), ('plus', _PLUS, 0),
+    ('onlayn ish', _ONLINE_JOB, 0), ('promokod', _PROMO, 0), ('giyohvand', _DRUG, 2),
+    ('kredit', _LOAN, 1), ('oson kredit', _LOAN_BAIT, 1),
 )
-_PROMISES = {'daromad', 'qimor', 'kattalar', 'kripto', 'plus'}
+_PROMISES = {'daromad', 'qimor', 'kattalar', 'kripto', 'plus', 'onlayn ish', 'giyohvand', 'kredit'}
 
 
 def check_text(text: str) -> SpamResult:
@@ -132,5 +162,9 @@ def check_text(text: str) -> SpamResult:
     score = sum(weight for name, _, weight in _SIGNALS if name in reasons)
     if _WARNING.search(text):
         score -= 3
+    if _ASKING.search(text):
+        score -= 1
     is_spam = score >= SPAM_THRESHOLD and 'chaqiriq' in reasons and bool(_PROMISES & set(reasons))
+    if 'qimor' in reasons and 'promokod' in reasons and score >= 2:
+        is_spam = True
     return SpamResult(is_spam, score, reasons)
